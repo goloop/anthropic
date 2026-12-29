@@ -16,9 +16,12 @@ const (
 // Convenience model identifiers for the current model generation. Any model
 // string is accepted; use Models to discover what the account can call.
 const (
-	ModelClaudeSonnet5 = "claude-sonnet-5"
-	ModelClaudeOpus48  = "claude-opus-4-8"
-	ModelClaudeHaiku45 = "claude-haiku-4-5-20251001"
+	ModelClaudeOpus56   = "claude-opus-5-6"
+	ModelClaudeSonnet56 = "claude-sonnet-5-6"
+	ModelClaudeHaiku55  = "claude-haiku-5-5"
+	ModelClaudeSonnet5  = "claude-sonnet-5"
+	ModelClaudeOpus48   = "claude-opus-4-8"
+	ModelClaudeHaiku45  = "claude-haiku-4-5-20251001"
 )
 
 // Client is an Anthropic API client. It implements [ai.Client] and adds the

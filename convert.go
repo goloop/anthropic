@@ -130,7 +130,14 @@ func convPart(p ai.Part) ContentBlock {
 		}
 		return ContentBlock{Type: "image", Source: &Source{Type: "url", URL: v.URL}}
 	case ai.ToolUse:
-		return ContentBlock{Type: "tool_use", ID: v.ID, Name: v.Name, Input: v.Input}
+		// The API requires the input of a call, and a call without arguments
+		// has an empty object there. An absent value would be left out of
+		// the request and refuse the whole conversation.
+		input := v.Input
+		if len(input) == 0 || string(input) == "null" {
+			input = json.RawMessage("{}")
+		}
+		return ContentBlock{Type: "tool_use", ID: v.ID, Name: v.Name, Input: input}
 	case ai.ToolResult:
 		return ContentBlock{
 			Type:      "tool_result",

@@ -275,10 +275,22 @@ func streamErrorStatus(typ string) int {
 		return 529
 	case "rate_limit_error":
 		return http.StatusTooManyRequests
-	case "authentication_error", "permission_error":
+	case "authentication_error":
 		return http.StatusUnauthorized
+	case "billing_error":
+		return http.StatusPaymentRequired
+	case "permission_error":
+		return http.StatusForbidden
+	case "not_found_error":
+		return http.StatusNotFound
+	case "request_too_large":
+		return http.StatusRequestEntityTooLarge
 	case "invalid_request_error":
 		return http.StatusBadRequest
+	case "api_error":
+		return http.StatusInternalServerError
+	case "timeout_error":
+		return http.StatusGatewayTimeout
 	default:
 		return 0
 	}
