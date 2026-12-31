@@ -111,6 +111,11 @@ func systemText(m ai.Message) string {
 func convParts(parts []ai.Part) []ContentBlock {
 	out := make([]ContentBlock, 0, len(parts))
 	for _, p := range parts {
+		// The API refuses an empty text block. Next to other parts it says
+		// nothing, so it is left out rather than failing the conversation.
+		if t, ok := p.(ai.Text); ok && t.Text == "" && len(parts) > 1 {
+			continue
+		}
 		out = append(out, convPart(p))
 	}
 	return out
@@ -160,15 +165,9 @@ func convToolChoice(tc ai.ToolChoice) *ToolChoice {
 	}
 }
 
-// parseResponse converts an Anthropic messages response into an ai.Response.
-// It also returns how many times each server-side tool ran, which the caller
-// pairs with the request to report what was asked for and what happened.
-func parseResponse(body []byte) (*ai.Response, map[ai.HostedKind]int, error) {
-	var wr MessagesResponse
-	if err := json.Unmarshal(body, &wr); err != nil {
-		return nil, nil, err
-	}
-
+// convResponse converts an Anthropic messages response into an ai.Response.
+// The response keeps raw, the body wr was decoded from, without copying it.
+func convResponse(wr *MessagesResponse, raw []byte) *ai.Response {
 	resp := &ai.Response{
 		Model:      wr.Model,
 		StopReason: wr.StopReason,
@@ -176,7 +175,7 @@ func parseResponse(body []byte) (*ai.Response, map[ai.HostedKind]int, error) {
 			InputTokens:  wr.Usage.InputTokens,
 			OutputTokens: wr.Usage.OutputTokens,
 		},
-		Raw: append(json.RawMessage(nil), body...),
+		Raw: raw,
 	}
 	for _, b := range wr.Content {
 		switch b.Type {
@@ -200,5 +199,5 @@ func parseResponse(body []byte) (*ai.Response, map[ai.HostedKind]int, error) {
 			// as citations and as the hosted report instead.
 		}
 	}
-	return resp, hostedCalls(wr.Usage), nil
+	return resp
 }

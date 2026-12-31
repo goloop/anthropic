@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-31
+
+Leave out empty text parts sent next to other parts.
+
+Keep a reply whose web search failed: the error object no longer breaks decoding, and its code is in ContentBlock.SearchError. Read stream usage as cumulative, so input tokens added by a search are counted. Decode a Generate reply once.
+
+Use ai v1.3.4, which ignores a trailing slash in WithBaseURL.
+
 ## [1.1.7] - 2026-12-29
 
 Use ai v1.3.3 so a slow error response is closed once and the next attempt can start promptly.

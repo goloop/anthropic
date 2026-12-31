@@ -152,3 +152,12 @@ func TestHeadersBetaVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestEmptyTextNextToToolUse checks an empty text part is not sent beside a
+// tool call: the API refuses the whole conversation over one.
+func TestEmptyTextNextToToolUse(t *testing.T) {
+	got := convParts([]ai.Part{ai.Text{}, ai.ToolUse{ID: "1", Name: "f"}})
+	if len(got) != 1 || got[0].Type != "tool_use" {
+		t.Errorf("convParts() = %+v, want the tool call alone", got)
+	}
+}

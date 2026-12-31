@@ -60,6 +60,12 @@ type ContentBlock struct {
 	// it needs a field of its own rather than sharing Content. It is filled
 	// on decoding and never sent.
 	SearchResults []WebSearchResult `json:"-"`
+
+	// SearchError is the error code of a server-side search that failed, such
+	// as "max_uses_exceeded" or "unavailable". The provider puts it where the
+	// list of pages would be and still answers with status 200. It is filled
+	// on decoding and never sent.
+	SearchError string `json:"-"`
 }
 
 // WebSearchResult is one page a server-side search found.
@@ -71,10 +77,11 @@ type WebSearchResult struct {
 	EncryptedContent string `json:"encrypted_content,omitempty"`
 }
 
-// UnmarshalJSON decodes a content block, accepting either shape of "content".
+// UnmarshalJSON decodes a content block, accepting every shape of "content".
 // A tool result the caller sent carries a string there; a search result the
-// provider produced carries a list of pages. Without this, one search result
-// block would fail the whole reply, and the reply is the answer.
+// provider produced carries a list of pages, or one error object when the
+// search failed. Without this, one search result block would fail the whole
+// reply, and the reply is the answer.
 func (b *ContentBlock) UnmarshalJSON(data []byte) error {
 	// The alias sheds this method so the embedded decoding is the plain one.
 	type plain ContentBlock
@@ -92,8 +99,18 @@ func (b *ContentBlock) UnmarshalJSON(data []byte) error {
 	if len(content) == 0 || string(content) == "null" {
 		return nil
 	}
-	if content[0] == '[' {
+	switch content[0] {
+	case '[':
 		return json.Unmarshal(content, &b.SearchResults)
+	case '{':
+		var e struct {
+			ErrorCode string `json:"error_code"`
+		}
+		if err := json.Unmarshal(content, &e); err != nil {
+			return err
+		}
+		b.SearchError = e.ErrorCode
+		return nil
 	}
 	return json.Unmarshal(content, &b.Content)
 }
@@ -248,16 +265,13 @@ func (c *Client) Generate(ctx context.Context, req *ai.Request) (*ai.Response, e
 	if err != nil {
 		return nil, err
 	}
-	_, raw, err := c.messages(ctx, &mreq)
+	out, raw, err := c.messages(ctx, &mreq)
 	if err != nil {
 		return nil, wrapUnsupportedCapability(req, err)
 	}
-	resp, calls, err := parseResponse(raw)
-	if err != nil {
-		return nil, err
-	}
+	resp := convResponse(out, raw)
 	resp.Format = formatMode(req.Format)
-	if resp.Hosted, err = req.HostedReports(calls); err != nil {
+	if resp.Hosted, err = req.HostedReports(hostedCalls(out.Usage)); err != nil {
 		return nil, err
 	}
 	return resp, nil

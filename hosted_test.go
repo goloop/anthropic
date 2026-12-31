@@ -346,3 +346,71 @@ data: {"type":"message_stop"}
 		t.Errorf("Hosted = %+v, want a native search", done.Hosted)
 	}
 }
+
+// A search that fails reports an error object where the pages would be, with
+// status 200. The answer written without it is still the answer.
+func TestSearchErrorKeepsTheReply(t *testing.T) {
+	const reply = `{"model":"m","stop_reason":"end_turn","content":[
+	  {"type":"server_tool_use","id":"s1","name":"web_search","input":{"query":"q"}},
+	  {"type":"web_search_tool_result","tool_use_id":"s1",
+	   "content":{"type":"web_search_tool_result_error","error_code":"max_uses_exceeded"}},
+	  {"type":"text","text":"From memory."}],
+	  "usage":{"input_tokens":1,"output_tokens":1}}`
+
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(reply))
+		}))
+	defer srv.Close()
+	c := New("k", WithBaseURL(srv.URL))
+
+	resp, err := c.Generate(context.Background(),
+		askForSearch(ai.Hosted{Kind: ai.HostedWebSearch}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Text() != "From memory." {
+		t.Errorf("Text() = %q", resp.Text())
+	}
+
+	native, err := c.Messages(context.Background(), &MessagesRequest{Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := native.Content[1].SearchError; got != "max_uses_exceeded" {
+		t.Errorf("SearchError = %q", got)
+	}
+}
+
+// Usage in message_delta is cumulative: it replaces what came before it.
+func TestStreamUsageIsCumulative(t *testing.T) {
+	const events = `data: {"type":"message_start","message":{"usage":{"input_tokens":100,"output_tokens":1,"server_tool_use":{"web_search_requests":1}}}}
+
+data: {"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"s1","content":{"type":"web_search_tool_result_error","error_code":"unavailable"}}}
+
+data: {"type":"message_delta","usage":{"input_tokens":900,"output_tokens":9,"server_tool_use":{"web_search_requests":1}}}
+
+data: {"type":"message_stop"}
+
+`
+	srv := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(events))
+		}))
+	defer srv.Close()
+
+	var done ai.Chunk
+	for chunk, err := range New("k", WithBaseURL(srv.URL)).Stream(
+		context.Background(), askForSearch(ai.Hosted{Kind: ai.HostedWebSearch})) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		done = chunk
+	}
+	if !done.Done || *done.Usage != (ai.Usage{InputTokens: 900, OutputTokens: 9}) {
+		t.Errorf("final chunk = %+v, usage %+v", done, done.Usage)
+	}
+	if len(done.Hosted) != 1 || done.Hosted[0].Calls != 1 {
+		t.Errorf("Hosted = %+v, want one call", done.Hosted)
+	}
+}

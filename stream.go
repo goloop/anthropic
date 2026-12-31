@@ -154,7 +154,7 @@ func (c *Client) Stream(ctx context.Context, req *ai.Request) iter.Seq2[ai.Chunk
 			case "message_start":
 				if ev.Message != nil {
 					usage.InputTokens = ev.Message.Usage.InputTokens
-					searches += hostedCalls(ev.Message.Usage)[ai.HostedWebSearch]
+					searches = hostedCalls(ev.Message.Usage)[ai.HostedWebSearch]
 				}
 			case "content_block_start":
 				if ev.ContentBlock == nil {
@@ -223,9 +223,14 @@ func (c *Client) Stream(ctx context.Context, req *ai.Request) iter.Seq2[ai.Chunk
 					delete(tools, ev.Index)
 				}
 			case "message_delta":
+				// The counts here are cumulative, not increments. A search
+				// adds the pages it read to the input after message_start
+				// reported it, so an input count here replaces that one.
 				if ev.Usage != nil {
 					usage.OutputTokens = ev.Usage.OutputTokens
-					searches += hostedCalls(*ev.Usage)[ai.HostedWebSearch]
+					usage.InputTokens = max(usage.InputTokens, ev.Usage.InputTokens)
+					searches = max(searches,
+						hostedCalls(*ev.Usage)[ai.HostedWebSearch])
 				}
 			case "message_stop":
 				if searches == 0 {
